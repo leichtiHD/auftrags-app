@@ -1,0 +1,259 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#1d4ed8">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Aufträge">
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="icon.svg">
+<link rel="apple-touch-icon" href="icon-192.png">
+<title>Aufträge</title>
+<style>
+:root{--bg:#f3f4f6;--card:#fff;--txt:#111827;--mut:#6b7280;--pri:#1d4ed8;--ok:#15803d;--bad:#b91c1c;--line:#e5e7eb}
+@media(prefers-color-scheme:dark){:root{--bg:#0f172a;--card:#1e293b;--txt:#f1f5f9;--mut:#94a3b8;--pri:#60a5fa;--ok:#4ade80;--bad:#f87171;--line:#334155}}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+body{margin:0;font:16px/1.4 system-ui,-apple-system,Segoe UI,Roboto,sans-serif;background:var(--bg);color:var(--txt);padding-bottom:calc(90px + env(safe-area-inset-bottom))}
+header{position:sticky;top:0;z-index:5;background:#1d4ed8;color:#fff;padding:calc(12px + env(safe-area-inset-top)) 16px 12px;display:flex;align-items:center;gap:10px}
+header h1{font-size:20px;margin:0;flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+header button{background:rgba(255,255,255,.18);color:#fff;border:0;border-radius:10px;padding:8px 12px;font-size:16px}
+main{padding:12px;max-width:640px;margin:0 auto}
+.card{background:var(--card);border-radius:14px;padding:14px;margin-bottom:10px;box-shadow:0 1px 2px rgba(0,0,0,.08)}
+.row{display:flex;justify-content:space-between;gap:10px;align-items:flex-start}
+.mut{color:var(--mut);font-size:14px}
+.big{font-weight:700;font-size:17px}
+.tag{display:inline-block;font-size:12px;padding:2px 8px;border-radius:99px;background:#dbeafe;color:#1e40af;font-weight:600}
+.tag.ok{background:#dcfce7;color:#166534}
+.tag.run{background:#fef3c7;color:#92400e}
+.fab{position:fixed;right:16px;bottom:calc(16px + env(safe-area-inset-bottom));background:var(--pri);color:#fff;border:0;border-radius:99px;padding:16px 22px;font-size:17px;font-weight:700;box-shadow:0 4px 12px rgba(0,0,0,.3)}
+h2{font-size:15px;margin:18px 4px 8px;color:var(--mut);text-transform:uppercase;letter-spacing:.04em;display:flex;justify-content:space-between;align-items:center}
+h2 button{text-transform:none;letter-spacing:0}
+.btn{background:var(--pri);color:#fff;border:0;border-radius:10px;padding:10px 14px;font-size:16px;font-weight:600}
+.btn.sec{background:var(--line);color:var(--txt)}
+.btn.bad{background:var(--bad)}
+.btn.ok{background:#15803d;color:#fff}
+.btn,.fab{background-color:#1d4ed8;color:#fff}.btn.sec{background-color:var(--line);color:var(--txt)}.btn.bad{background-color:var(--bad);color:#fff}.btn.ok{background-color:#15803d}
+.btn.full{width:100%;padding:14px}
+.item{display:flex;justify-content:space-between;gap:10px;padding:12px 0;border-bottom:1px solid var(--line)}
+.item:last-child{border:0}
+.sum{display:flex;justify-content:space-between;padding:4px 0}
+.sum.t{font-weight:700;font-size:18px;border-top:2px solid var(--line);margin-top:6px;padding-top:10px}
+.empty{text-align:center;color:var(--mut);padding:30px 10px}
+.tabs{display:flex;gap:8px;margin-bottom:10px}
+.tabs button{flex:1;padding:10px;border:0;border-radius:10px;background:var(--card);color:var(--txt);font-size:15px;font-weight:600}
+.tabs button.on{background:var(--pri);color:#fff}
+.back{position:fixed;inset:0;background:rgba(0,0,0,.5);z-index:20;display:flex;align-items:flex-end;justify-content:center}
+.sheet{background:var(--card);width:100%;max-width:640px;border-radius:18px 18px 0 0;padding:18px 16px calc(18px + env(safe-area-inset-bottom));max-height:92vh;overflow:auto}
+.sheet h3{margin:0 0 12px}
+label{display:block;font-size:14px;color:var(--mut);margin:10px 0 4px}
+input,textarea,select{width:100%;font:inherit;padding:12px;border-radius:10px;border:1px solid var(--line);background:var(--bg);color:var(--txt)}
+.g2{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.acts{display:flex;gap:8px;margin-top:16px}.acts .btn{flex:1}
+.timer{background:#fef3c7;color:#78350f;border-radius:14px;padding:14px;margin-bottom:10px;display:flex;justify-content:space-between;align-items:center}
+.timer b{font-size:24px;font-variant-numeric:tabular-nums}
+</style>
+</head>
+<body>
+<header><button id="hb" style="display:none">‹</button><h1 id="ht">Aufträge</h1><button id="hs">⚙</button></header>
+<main id="app"></main>
+<script>
+const KEY='auftraege-v1';
+let db;
+try{db=JSON.parse(localStorage.getItem(KEY))}catch(e){}
+db=db||{settings:{satz:60},auftraege:[]};
+const save=()=>localStorage.setItem(KEY,JSON.stringify(db));
+const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,6);
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const num=v=>parseFloat(String(v).replace(',','.'))||0;
+const eur=n=>n.toLocaleString('de-DE',{style:'currency',currency:'EUR'});
+const fmtMin=m=>Math.floor(m/60)+':'+String(Math.round(m%60)).padStart(2,'0')+' h';
+const dat=t=>new Date(t).toLocaleDateString('de-DE');
+const $=s=>document.querySelector(s);
+let filter='offen',tick=null;
+
+const faktor=a=>1+(a.marge||0)/100;
+const matEK=a=>a.material.reduce((s,m)=>s+m.menge*m.preis,0);
+const mat=a=>matEK(a)*faktor(a);
+const minuten=a=>a.zeiten.reduce((s,z)=>s+z.min,0);
+const lohn=a=>minuten(a)/60*a.satz;
+const total=a=>mat(a)+lohn(a);
+const find=id=>db.auftraege.find(a=>a.id===id);
+
+function head(titel,back){
+  $('#ht').textContent=titel;
+  $('#hb').style.display=back?'':'none';
+  $('#hb').onclick=()=>location.hash=back||'#/';
+}
+$('#hs').onclick=()=>location.hash='#/einstellungen';
+
+function route(){
+  clearInterval(tick);
+  const h=location.hash||'#/';
+  if(h.startsWith('#/a/'))return detail(h.slice(4));
+  if(h==='#/einstellungen')return settings();
+  liste();
+}
+addEventListener('hashchange',route);
+
+/* ---------- Liste ---------- */
+function liste(){
+  head('Aufträge');
+  const l=db.auftraege.filter(a=>a.status===filter).sort((a,b)=>b.erstellt-a.erstellt);
+  $('#app').innerHTML=`
+    <div class="tabs"><button class="${filter==='offen'?'on':''}" data-f="offen">Offen (${db.auftraege.filter(a=>a.status==='offen').length})</button>
+    <button class="${filter==='erledigt'?'on':''}" data-f="erledigt">Erledigt (${db.auftraege.filter(a=>a.status==='erledigt').length})</button></div>
+    ${l.length?l.map(a=>`<div class="card" data-id="${a.id}"><div class="row"><div><div class="big">${esc(a.titel)}</div>
+      <div class="mut">${esc(a.fahrzeug)||'&nbsp;'}</div></div><div style="text-align:right"><div class="big">${eur(total(a))}</div>
+      <div class="mut">${dat(a.erstellt)}</div></div></div>
+      <div style="margin-top:6px"><span class="mut">${fmtMin(minuten(a))} · ${a.material.length} Material</span></div></div>`).join('')
+      :`<div class="empty">${filter==='offen'?'Keine offenen Aufträge.<br>Tippe unten auf „+ Neuer Auftrag“.':'Noch nichts erledigt.'}</div>`}
+    <button class="fab" id="neu">+ Neuer Auftrag</button>`;
+  document.querySelectorAll('[data-f]').forEach(b=>b.onclick=()=>{filter=b.dataset.f;liste()});
+  document.querySelectorAll('.card[data-id]').forEach(c=>c.onclick=()=>location.hash='#/a/'+c.dataset.id);
+  $('#neu').onclick=()=>auftragForm();
+}
+
+/* ---------- Detail ---------- */
+function detail(id){
+  const a=find(id);
+  if(!a){location.hash='#/';return}
+  head(a.titel,'#/');
+  const zeiten=[...a.zeiten].sort((x,y)=>y.datum-x.datum);
+  $('#app').innerHTML=`
+    <div class="card"><div class="row"><div><div class="mut">${esc(a.fahrzeug)||'Kein Fahrzeug/Kunde'} · ${dat(a.erstellt)}</div>
+      ${a.notiz?`<div style="margin-top:6px;white-space:pre-wrap">${esc(a.notiz)}</div>`:''}</div>
+      <span class="tag ${a.status==='erledigt'?'ok':''}">${a.status==='erledigt'?'Erledigt':'Offen'}</span></div>
+      <div class="acts"><button class="btn sec" id="edit">Bearbeiten</button><button class="btn sec" id="share">Teilen</button></div></div>
+
+    <h2>Arbeitszeit <button class="btn sec" id="addz">+ Zeit</button></h2>
+    <div class="card">${zeiten.length?zeiten.map(z=>`<div class="item" data-z="${z.id}"><div><div>${esc(z.text)||'Arbeit'}</div><div class="mut">${dat(z.datum)}</div></div>
+      <div style="text-align:right"><div>${fmtMin(z.min)}</div><div class="mut">${eur(z.min/60*a.satz)}</div></div></div>`).join(''):'<div class="mut">Noch keine Zeit eingetragen.</div>'}</div>
+
+    <h2>Material <button class="btn sec" id="addm">+ Material</button></h2>
+    <div class="card">${a.material.length?a.material.map(m=>`<div class="item" data-m="${m.id}"><div><div>${esc(m.name)}</div><div class="mut">${m.menge} × ${eur(m.preis)} Einkauf</div></div>
+      <div style="text-align:right"><div>${eur(m.menge*m.preis*faktor(a))}</div>${a.marge?`<div class="mut">inkl. ${a.marge} %</div>`:''}</div></div>`).join(''):'<div class="mut">Noch kein Material eingetragen.</div>'}</div>
+
+    <div class="card"><div class="sum"><span>Arbeit (${fmtMin(minuten(a))} × ${eur(a.satz)}/h)</span><span>${eur(lohn(a))}</span></div>
+      <div class="sum"><span>Material${a.marge?` (${eur(matEK(a))} + ${a.marge} % Marge)`:''}</span><span>${eur(mat(a))}</span></div>
+      <div class="sum t"><span>Gesamt</span><span>${eur(total(a))}</span></div></div>
+
+    <button class="btn ${a.status==='offen'?'ok':'sec'} full" id="stat">${a.status==='offen'?'✓ Als erledigt markieren':'Wieder öffnen'}</button>`;
+  $('#edit').onclick=()=>auftragForm(a);
+  $('#share').onclick=()=>teilen(a);
+  $('#addz').onclick=()=>zeitForm(a);
+  $('#addm').onclick=()=>matForm(a);
+  document.querySelectorAll('[data-z]').forEach(e=>e.onclick=()=>zeitForm(a,a.zeiten.find(z=>z.id===e.dataset.z)));
+  document.querySelectorAll('[data-m]').forEach(e=>e.onclick=()=>matForm(a,a.material.find(m=>m.id===e.dataset.m)));
+  $('#stat').onclick=()=>{a.status=a.status==='offen'?'erledigt':'offen';save();location.hash='#/'};
+}
+
+/* ---------- Formulare (Sheet) ---------- */
+function sheet(html,onSubmit){
+  const b=document.createElement('div');b.className='back';
+  b.innerHTML=`<form class="sheet">${html}</form>`;
+  document.body.appendChild(b);
+  const close=()=>{b.remove();route()};
+  b.onclick=e=>{if(e.target===b)close()};
+  b.querySelector('[data-x]').onclick=close;
+  b.querySelector('form').onsubmit=e=>{e.preventDefault();onSubmit(new FormData(e.target));b.remove();route()};
+  const f=b.querySelector('input,textarea');if(f)setTimeout(()=>f.focus(),50);
+  return b;
+}
+const btns=(edit)=>`<div class="acts"><button type="button" class="btn sec" data-x>Abbrechen</button><button class="btn">Speichern</button></div>
+  ${edit?'<div class="acts"><button type="button" class="btn bad" data-del>Löschen</button></div>':''}`;
+
+function auftragForm(a){
+  const b=sheet(`<h3>${a?'Auftrag bearbeiten':'Neuer Auftrag'}</h3>
+    <label>Was ist zu tun?</label><input name="titel" required value="${esc(a?.titel)}" placeholder="z.B. Bremsen vorne">
+    <label>Fahrzeug / Kunde (optional)</label><input name="fahrzeug" value="${esc(a?.fahrzeug)}" placeholder="z.B. Golf, M-AB 123">
+    <label>Notiz (optional)</label><textarea name="notiz" rows="3">${esc(a?.notiz)}</textarea>
+    <div class="g2"><div><label>Stundensatz (€)</label><input name="satz" inputmode="decimal" value="${a?a.satz:db.settings.satz}"></div>
+    <div><label>Marge auf Material (%)</label><input name="marge" inputmode="decimal" value="${a?(a.marge||0):(db.settings.marge||0)}"></div></div>
+    ${btns(a)}`,fd=>{
+    const d={titel:fd.get('titel').trim(),fahrzeug:fd.get('fahrzeug').trim(),notiz:fd.get('notiz').trim(),satz:num(fd.get('satz')),marge:num(fd.get('marge'))};
+    if(a)Object.assign(a,d);
+    else{const n={id:uid(),status:'offen',erstellt:Date.now(),material:[],zeiten:[],laufStart:null,...d};db.auftraege.push(n);location.hash='#/a/'+n.id}
+    save();
+  });
+  const del=b.querySelector('[data-del]');
+  if(del)del.onclick=()=>{if(confirm('Auftrag mit allem Material und allen Zeiten löschen?')){db.auftraege=db.auftraege.filter(x=>x!==a);save();b.remove();location.hash='#/'}};
+}
+
+function zeitForm(a,z,vorMin){
+  const m=z?z.min:(vorMin||0);
+  const b=sheet(`<h3>${z?'Zeit bearbeiten':'Arbeitszeit'}</h3>
+    <label>Tätigkeit (optional)</label><input name="text" value="${esc(z?.text)}" placeholder="z.B. Bremsbeläge wechseln">
+    <div class="g2"><div><label>Stunden</label><input name="h" inputmode="numeric" value="${m?Math.floor(m/60):''}" placeholder="0"></div>
+    <div><label>Minuten</label><input name="m" inputmode="numeric" value="${m?Math.round(m%60):''}" placeholder="0"></div></div>
+    ${btns(z)}`,fd=>{
+    const min=Math.round(num(fd.get('h'))*60+num(fd.get('m')));
+    if(min<=0)return;
+    if(z){z.text=fd.get('text').trim();z.min=min}
+    else a.zeiten.push({id:uid(),text:fd.get('text').trim(),min,datum:Date.now()});
+    save();
+  });
+  const del=b.querySelector('[data-del]');
+  if(del)del.onclick=()=>{a.zeiten=a.zeiten.filter(x=>x!==z);save();b.remove();route()};
+}
+
+function matForm(a,m){
+  const b=sheet(`<h3>${m?'Material bearbeiten':'Material'}</h3>
+    <label>Bezeichnung</label><input name="name" required value="${esc(m?.name)}" placeholder="z.B. Bremsbeläge vorne">
+    <div class="g2"><div><label>Menge</label><input name="menge" inputmode="decimal" value="${m?m.menge:1}"></div>
+    <div><label>Einzelpreis (€)</label><input name="preis" inputmode="decimal" value="${m?m.preis:''}" placeholder="0,00"></div></div>
+    ${btns(m)}`,fd=>{
+    const d={name:fd.get('name').trim(),menge:num(fd.get('menge'))||1,preis:num(fd.get('preis'))};
+    if(m)Object.assign(m,d);else a.material.push({id:uid(),...d});
+    save();
+  });
+  const del=b.querySelector('[data-del]');
+  if(del)del.onclick=()=>{a.material=a.material.filter(x=>x!==m);save();b.remove();route()};
+}
+
+/* ---------- Teilen ---------- */
+function teilen(a){
+  const t=[`AUFTRAG: ${a.titel}`,a.fahrzeug?`Fahrzeug/Kunde: ${a.fahrzeug}`:null,`Datum: ${dat(a.erstellt)}`,a.notiz?`Notiz: ${a.notiz}`:null,'',
+    'ARBEITSZEIT',...a.zeiten.map(z=>`- ${z.text||'Arbeit'}: ${fmtMin(z.min)}`),`Summe: ${fmtMin(minuten(a))} × ${eur(a.satz)} = ${eur(lohn(a))}`,'',
+    'MATERIAL',...a.material.map(m=>`- ${m.name}: ${m.menge} × ${eur(m.preis*faktor(a))} = ${eur(m.menge*m.preis*faktor(a))}`),`Summe: ${eur(mat(a))}`,'',
+    `GESAMT: ${eur(total(a))}`].filter(x=>x!==null).join('\n');
+  if(navigator.share)navigator.share({title:a.titel,text:t}).catch(()=>{});
+  else navigator.clipboard.writeText(t).then(()=>alert('In die Zwischenablage kopiert.'));
+}
+
+/* ---------- Einstellungen ---------- */
+function settings(){
+  head('Einstellungen','#/');
+  $('#app').innerHTML=`
+    <div class="card"><label style="margin-top:0">Standard-Stundensatz (€) für neue Aufträge</label>
+      <input id="satz" inputmode="decimal" value="${db.settings.satz}">
+      <label>Standard-Marge auf Material (%) für neue Aufträge</label>
+      <input id="marge" inputmode="decimal" value="${db.settings.marge||0}"></div>
+    <div class="card"><div class="big">Datensicherung</div>
+      <p class="mut">Alles liegt nur auf diesem Handy. Mach ab und zu eine Sicherung – sonst ist bei verlorenem Handy oder gelöschten Browserdaten alles weg.</p>
+      <button class="btn full" id="exp">Sicherung speichern</button>
+      <button class="btn sec full" id="imp" style="margin-top:8px">Sicherung laden</button>
+      <input type="file" id="file" accept=".json" style="display:none"></div>`;
+  $('#satz').onchange=e=>{db.settings.satz=num(e.target.value);save()};
+  $('#marge').onchange=e=>{db.settings.marge=num(e.target.value);save()};
+  $('#exp').onclick=()=>{
+    const bl=new Blob([JSON.stringify(db)],{type:'application/json'});
+    const l=document.createElement('a');l.href=URL.createObjectURL(bl);
+    l.download='auftraege-sicherung-'+new Date().toISOString().slice(0,10)+'.json';l.click();
+  };
+  $('#imp').onclick=()=>$('#file').click();
+  $('#file').onchange=e=>{
+    const r=new FileReader();
+    r.onload=()=>{try{const d=JSON.parse(r.result);if(!d.auftraege)throw 0;
+      if(confirm('Aktuelle Daten durch die Sicherung ersetzen?')){db=d;save();location.hash='#/'}}
+      catch{alert('Das ist keine gültige Sicherung.')}};
+    r.readAsText(e.target.files[0]);
+  };
+}
+
+route();
+if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js');
+if(navigator.storage&&navigator.storage.persist)navigator.storage.persist();
+</script>
+</body>
+</html>
