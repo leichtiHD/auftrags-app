@@ -52,11 +52,24 @@ input,textarea,select{width:100%;font:inherit;padding:12px;border-radius:10px;bo
 .acts{display:flex;gap:8px;margin-top:16px}.acts .btn{flex:1}
 .timer{background:#fef3c7;color:#78350f;border-radius:14px;padding:14px;margin-bottom:10px;display:flex;justify-content:space-between;align-items:center}
 .timer b{font-size:24px;font-variant-numeric:tabular-nums}
+#side{display:none}
+.card.sel{outline:2px solid #1d4ed8}
+@media(min-width:900px){
+  body{padding:0;height:100vh;display:flex;flex-direction:column;overflow:hidden}
+  header{position:static;flex:none}
+  .wrap{flex:1;display:flex;min-height:0}
+  #side{display:block;width:380px;flex:none;overflow:auto;padding:12px 12px 90px;border-right:1px solid var(--line)}
+  main#app{flex:1;overflow:auto;max-width:none;margin:0;padding:16px 24px 40px}
+  main#app>*{max-width:760px}
+  .fab{left:16px;right:auto}
+  .back{align-items:center}
+  .sheet{border-radius:18px;max-width:520px}
+}
 </style>
 </head>
 <body>
 <header><button id="hb" style="display:none">‹</button><h1 id="ht">Aufträge</h1><button id="hs">⚙</button></header>
-<main id="app"></main>
+<div class="wrap"><div id="side"></div><main id="app"></main></div>
 <script>
 const KEY='auftraege-v1';
 let db;
@@ -71,6 +84,8 @@ const fmtMin=m=>Math.floor(m/60)+':'+String(Math.round(m%60)).padStart(2,'0')+' 
 const dat=t=>new Date(t).toLocaleDateString('de-DE');
 const $=s=>document.querySelector(s);
 let filter='offen',tick=null;
+const mq=matchMedia('(min-width:900px)');const wide=()=>mq.matches;
+mq.addEventListener('change',()=>route());
 
 const faktor=a=>1+(a.marge||0)/100;
 const matEK=a=>a.material.reduce((s,m)=>s+m.menge*m.preis,0);
@@ -82,7 +97,7 @@ const find=id=>db.auftraege.find(a=>a.id===id);
 
 function head(titel,back){
   $('#ht').textContent=titel;
-  $('#hb').style.display=back?'':'none';
+  $('#hb').style.display=back&&!wide()?'':'none';
   $('#hb').onclick=()=>location.hash=back||'#/';
 }
 $('#hs').onclick=()=>location.hash='#/einstellungen';
@@ -90,6 +105,14 @@ $('#hs').onclick=()=>location.hash='#/einstellungen';
 function route(){
   clearInterval(tick);
   const h=location.hash||'#/';
+  if(wide()){
+    liste();
+    if(h.startsWith('#/a/'))return detail(h.slice(4));
+    if(h==='#/einstellungen')return settings();
+    head('Aufträge');
+    $('#app').innerHTML='<div class="empty">Wähle links einen Auftrag oder lege einen neuen an.</div>';
+    return;
+  }
   if(h.startsWith('#/a/'))return detail(h.slice(4));
   if(h==='#/einstellungen')return settings();
   liste();
@@ -100,10 +123,10 @@ addEventListener('hashchange',route);
 function liste(){
   head('Aufträge');
   const l=db.auftraege.filter(a=>a.status===filter).sort((a,b)=>b.erstellt-a.erstellt);
-  $('#app').innerHTML=`
+  (wide()?$('#side'):$('#app')).innerHTML=`
     <div class="tabs"><button class="${filter==='offen'?'on':''}" data-f="offen">Offen (${db.auftraege.filter(a=>a.status==='offen').length})</button>
     <button class="${filter==='erledigt'?'on':''}" data-f="erledigt">Erledigt (${db.auftraege.filter(a=>a.status==='erledigt').length})</button></div>
-    ${l.length?l.map(a=>`<div class="card" data-id="${a.id}"><div class="row"><div><div class="big">${esc(a.titel)}</div>
+    ${l.length?l.map(a=>`<div class="card${location.hash==='#/a/'+a.id?' sel':''}" data-id="${a.id}"><div class="row"><div><div class="big">${esc(a.titel)}</div>
       <div class="mut">${esc(a.fahrzeug)||'&nbsp;'}</div></div><div style="text-align:right"><div class="big">${eur(total(a))}</div>
       <div class="mut">${dat(a.erstellt)}</div></div></div>
       <div style="margin-top:6px"><span class="mut">${fmtMin(minuten(a))} · ${a.material.length} Material</span></div></div>`).join('')
