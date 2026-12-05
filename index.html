@@ -58,6 +58,9 @@ input,textarea,select{width:100%;font:inherit;padding:12px;border-radius:10px;bo
 .posten:first-child{padding-top:0}
 .posten .btn{padding:4px 12px;font-size:15px}
 .posten>span{flex:1}
+.chips{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:8px}
+.chip{border:0;border-radius:99px;padding:8px 14px;background:var(--line);color:var(--txt);font-size:15px}
+.chip.on{background:#1d4ed8;color:#fff}
 .sum.sub{padding:1px 0 1px 14px;color:var(--mut);font-size:14px}
 @media(min-width:900px){
   body{padding:0;height:100vh;display:flex;flex-direction:column;overflow:hidden}
@@ -239,8 +242,9 @@ function matForm(a,m,vorPosten){
   const pv=m?(m.posten||''):(vorPosten!==undefined?vorPosten:letzter);
   const b=sheet(`<h3>${m?'Material bearbeiten':'Material'}</h3>
     <label>Bezeichnung</label><input name="name" required value="${esc(m?.name)}" placeholder="z.B. Bremsbeläge vorne">
-    <label>Posten (optional)</label><input name="posten" list="postenliste" value="${esc(pv)}" placeholder="z.B. Motor, Bremsen" autocomplete="off">
-    <datalist id="postenliste">${namen.map(n=>`<option value="${esc(n)}">`).join('')}</datalist>
+    <label>Posten (optional)</label>
+    ${namen.length?`<div class="chips"><button type="button" class="chip" data-chip="">Ohne</button>${namen.map(n=>`<button type="button" class="chip" data-chip="${esc(n)}">${esc(n)}</button>`).join('')}</div>`:''}
+    <input name="posten" value="${esc(pv)}" placeholder="${namen.length?'oder neuen Posten eintippen':'z.B. Motor, Bremsen'}" autocomplete="off">
     <div class="g2"><div><label>Menge</label><input name="menge" inputmode="decimal" value="${m?m.menge:1}"></div>
     <div><label>Einzelpreis (€)</label><input name="preis" inputmode="decimal" value="${m?m.preis:''}" placeholder="0,00"></div></div>
     ${btns(m)}`,fd=>{
@@ -248,6 +252,10 @@ function matForm(a,m,vorPosten){
     if(m)Object.assign(m,d);else a.material.push({id:uid(),...d});
     save();
   });
+  const pi=b.querySelector('[name=posten]');
+  const mark=()=>b.querySelectorAll('[data-chip]').forEach(c=>c.classList.toggle('on',c.dataset.chip===pi.value.trim()));
+  b.querySelectorAll('[data-chip]').forEach(c=>c.onclick=()=>{pi.value=c.dataset.chip;mark()});
+  pi.oninput=mark;mark();
   const del=b.querySelector('[data-del]');
   if(del)del.onclick=()=>{a.material=a.material.filter(x=>x!==m);save();b.remove();route()};
 }
