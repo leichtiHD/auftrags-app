@@ -54,6 +54,11 @@ input,textarea,select{width:100%;font:inherit;padding:12px;border-radius:10px;bo
 .timer b{font-size:24px;font-variant-numeric:tabular-nums}
 #side{display:none}
 .card.sel{outline:2px solid #1d4ed8}
+.posten{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:14px 0 6px;border-bottom:2px solid var(--line);font-weight:700}
+.posten:first-child{padding-top:0}
+.posten .btn{padding:4px 12px;font-size:15px}
+.posten>span{flex:1}
+.sum.sub{padding:1px 0 1px 14px;color:var(--mut);font-size:14px}
 @media(min-width:900px){
   body{padding:0;height:100vh;display:flex;flex-direction:column;overflow:hidden}
   header{position:static;flex:none}
@@ -93,6 +98,12 @@ const mat=a=>matEK(a)*faktor(a);
 const minuten=a=>a.zeiten.reduce((s,z)=>s+z.min,0);
 const lohn=a=>minuten(a)/60*a.satz;
 const total=a=>mat(a)+lohn(a);
+const verk=(m,a)=>m.menge*m.preis*faktor(a);
+const gruppen=a=>{const g=[];a.material.forEach(m=>{const n=(m.posten||'').trim();let x=g.find(y=>y.name===n);if(!x){x={name:n,items:[]};g.push(x)}x.items.push(m)});
+  return g.sort((p,q)=>(p.name===''?1:0)-(q.name===''?1:0))};
+const gSum=(g,a)=>g.items.reduce((s,m)=>s+verk(m,a),0);
+const matRow=(m,a)=>`<div class="item" data-m="${m.id}"><div><div>${esc(m.name)}</div><div class="mut">${m.menge} × ${eur(m.preis)} Einkauf</div></div>
+      <div style="text-align:right"><div>${eur(verk(m,a))}</div>${a.marge?`<div class="mut">inkl. ${a.marge} %</div>`:''}</div></div>`;
 const find=id=>db.auftraege.find(a=>a.id===id);
 
 function head(titel,back){
@@ -142,6 +153,7 @@ function detail(id){
   const a=find(id);
   if(!a){location.hash='#/';return}
   head(a.titel,'#/');
+  const gr=gruppen(a),hatP=gr.some(g=>g.name);
   const zeiten=[...a.zeiten].sort((x,y)=>y.datum-x.datum);
   $('#app').innerHTML=`
     <div class="card"><div class="row"><div><div class="mut">${esc(a.fahrzeug)||'Kein Fahrzeug/Kunde'} · ${dat(a.erstellt)}</div>
@@ -154,11 +166,11 @@ function detail(id){
       <div style="text-align:right"><div>${fmtMin(z.min)}</div><div class="mut">${eur(z.min/60*a.satz)}</div></div></div>`).join(''):'<div class="mut">Noch keine Zeit eingetragen.</div>'}</div>
 
     <h2>Material <button class="btn sec" id="addm">+ Material</button></h2>
-    <div class="card">${a.material.length?a.material.map(m=>`<div class="item" data-m="${m.id}"><div><div>${esc(m.name)}</div><div class="mut">${m.menge} × ${eur(m.preis)} Einkauf</div></div>
-      <div style="text-align:right"><div>${eur(m.menge*m.preis*faktor(a))}</div>${a.marge?`<div class="mut">inkl. ${a.marge} %</div>`:''}</div></div>`).join(''):'<div class="mut">Noch kein Material eingetragen.</div>'}</div>
+    <div class="card">${a.material.length?(hatP?gr.map((g,i)=>`<div class="posten"><span>${esc(g.name)||'Ohne Posten'}</span><span style="flex:none">${eur(gSum(g,a))}</span>${g.name?`<button class="btn sec" data-p="${i}">+</button>`:''}</div>${g.items.map(m=>matRow(m,a)).join('')}`).join(''):a.material.map(m=>matRow(m,a)).join('')):'<div class="mut">Noch kein Material eingetragen.</div>'}</div>
 
     <div class="card"><div class="sum"><span>Arbeit (${fmtMin(minuten(a))} × ${eur(a.satz)}/h)</span><span>${eur(lohn(a))}</span></div>
       <div class="sum"><span>Material${a.marge?` (${eur(matEK(a))} + ${a.marge} % Marge)`:''}</span><span>${eur(mat(a))}</span></div>
+      ${hatP?gr.map(g=>`<div class="sum sub"><span>${esc(g.name)||'Ohne Posten'}</span><span>${eur(gSum(g,a))}</span></div>`).join(''):''}
       <div class="sum t"><span>Gesamt</span><span>${eur(total(a))}</span></div></div>
 
     <button class="btn ${a.status==='offen'?'ok':'sec'} full" id="stat">${a.status==='offen'?'✓ Als erledigt markieren':'Wieder öffnen'}</button>`;
@@ -166,6 +178,7 @@ function detail(id){
   $('#share').onclick=()=>teilen(a);
   $('#addz').onclick=()=>zeitForm(a);
   $('#addm').onclick=()=>matForm(a);
+  document.querySelectorAll('[data-p]').forEach(e=>e.onclick=()=>matForm(a,null,gr[+e.dataset.p].name));
   document.querySelectorAll('[data-z]').forEach(e=>e.onclick=()=>zeitForm(a,a.zeiten.find(z=>z.id===e.dataset.z)));
   document.querySelectorAll('[data-m]').forEach(e=>e.onclick=()=>matForm(a,a.material.find(m=>m.id===e.dataset.m)));
   $('#stat').onclick=()=>{a.status=a.status==='offen'?'erledigt':'offen';save();location.hash='#/'};
@@ -220,13 +233,18 @@ function zeitForm(a,z,vorMin){
   if(del)del.onclick=()=>{a.zeiten=a.zeiten.filter(x=>x!==z);save();b.remove();route()};
 }
 
-function matForm(a,m){
+function matForm(a,m,vorPosten){
+  const namen=[...new Set(a.material.map(x=>(x.posten||'').trim()).filter(Boolean))];
+  const letzter=a.material.length?(a.material[a.material.length-1].posten||''):'';
+  const pv=m?(m.posten||''):(vorPosten!==undefined?vorPosten:letzter);
   const b=sheet(`<h3>${m?'Material bearbeiten':'Material'}</h3>
     <label>Bezeichnung</label><input name="name" required value="${esc(m?.name)}" placeholder="z.B. Bremsbeläge vorne">
+    <label>Posten (optional)</label><input name="posten" list="postenliste" value="${esc(pv)}" placeholder="z.B. Motor, Bremsen" autocomplete="off">
+    <datalist id="postenliste">${namen.map(n=>`<option value="${esc(n)}">`).join('')}</datalist>
     <div class="g2"><div><label>Menge</label><input name="menge" inputmode="decimal" value="${m?m.menge:1}"></div>
     <div><label>Einzelpreis (€)</label><input name="preis" inputmode="decimal" value="${m?m.preis:''}" placeholder="0,00"></div></div>
     ${btns(m)}`,fd=>{
-    const d={name:fd.get('name').trim(),menge:num(fd.get('menge'))||1,preis:num(fd.get('preis'))};
+    const d={name:fd.get('name').trim(),posten:fd.get('posten').trim(),menge:num(fd.get('menge'))||1,preis:num(fd.get('preis'))};
     if(m)Object.assign(m,d);else a.material.push({id:uid(),...d});
     save();
   });
@@ -238,7 +256,7 @@ function matForm(a,m){
 function teilen(a){
   const t=[`AUFTRAG: ${a.titel}`,a.fahrzeug?`Fahrzeug/Kunde: ${a.fahrzeug}`:null,`Datum: ${dat(a.erstellt)}`,a.notiz?`Notiz: ${a.notiz}`:null,'',
     'ARBEITSZEIT',...a.zeiten.map(z=>`- ${z.text||'Arbeit'}: ${fmtMin(z.min)}`),`Summe: ${fmtMin(minuten(a))} × ${eur(a.satz)} = ${eur(lohn(a))}`,'',
-    'MATERIAL',...a.material.map(m=>`- ${m.name}: ${m.menge} × ${eur(m.preis*faktor(a))} = ${eur(m.menge*m.preis*faktor(a))}`),`Summe: ${eur(mat(a))}`,'',
+    'MATERIAL',...gruppen(a).flatMap(g=>[...(gruppen(a).some(x=>x.name)?[`[${g.name||'Ohne Posten'}] ${eur(gSum(g,a))}`]:[]),...g.items.map(m=>`- ${m.name}: ${m.menge} × ${eur(m.preis*faktor(a))} = ${eur(verk(m,a))}`)]),`Material gesamt: ${eur(mat(a))}`,'',
     `GESAMT: ${eur(total(a))}`].filter(x=>x!==null).join('\n');
   if(navigator.share)navigator.share({title:a.titel,text:t}).catch(()=>{});
   else navigator.clipboard.writeText(t).then(()=>alert('In die Zwischenablage kopiert.'));
